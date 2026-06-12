@@ -1,10 +1,11 @@
-import { Part, CompatibilityResult } from '../types';
+import { Part, CompatibilityResult, BuildList } from '../types';
 
 export const checkCompatibility = (
-  cpu: Part | null,
-  motherboard: Part | null,
+  build: BuildList,
   part: Part
 ): CompatibilityResult => {
+  const { cpu, motherboard } = build;
+
   if (!cpu && !motherboard) {
     return { partId: part.id, compatible: true };
   }
@@ -58,7 +59,7 @@ export const checkCompatibility = (
 
   if (part.category === 'psu' && cpu) {
     const psuWattage = part.specs.wattage as number;
-    const estimatedTotal = (cpu.tdp || 0) + 200;
+    const estimatedTotal = (cpu.tdp || 0) + 30 + 10 + 50 + 200;
     if (psuWattage < estimatedTotal) {
       return {
         partId: part.id,
@@ -72,13 +73,12 @@ export const checkCompatibility = (
 };
 
 export const checkAllCompatibility = (
-  cpu: Part | null,
-  motherboard: Part | null,
+  build: BuildList,
   parts: Part[]
 ): Map<string, CompatibilityResult> => {
   const results = new Map<string, CompatibilityResult>();
   parts.forEach(part => {
-    results.set(part.id, checkCompatibility(cpu, motherboard, part));
+    results.set(part.id, checkCompatibility(build, part));
   });
   return results;
 };

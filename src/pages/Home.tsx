@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import ForceGraph from '@/components/ForceGraph';
+import ConfigurationSheet from '@/components/ConfigurationSheet';
+import PowerBudgetGauge from '@/components/PowerBudgetGauge';
 import { useGraphStore } from '@/store/useGraphStore';
 import { Part, PART_CATEGORIES, getCategoryConfig } from '@/types';
 import { searchParts } from '@/utils/search';
 import { debounce } from '@/utils/debounce';
 import { getPriceLevel } from '@/utils/nodeSize';
-import { Search, X, Cpu, CircuitBoard, MemoryStick, Zap, Fan, Layers, MonitorSpeaker, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Search, X, Cpu, CircuitBoard, MemoryStick, Zap, Fan, Layers, ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function Home() {
   const [dimensions, setDimensions] = useState({ width: 1200, height: 700 });
@@ -18,12 +19,9 @@ export default function Home() {
   const {
     nodes,
     selection,
-    searchQuery,
     setSearchQuery,
     highlightNodes,
     clearHighlight,
-    clearSelection,
-    compatibilityResults,
   } = useGraphStore();
 
   const updateDimensions = useCallback(() => {
@@ -76,10 +74,6 @@ export default function Home() {
     chipset: Layers,
   };
 
-  const selectionCpuCompat = selection.cpu ? compatibilityResults.get(selection.cpu.id) : null;
-  const selectionMbCompat = selection.motherboard ? compatibilityResults.get(selection.motherboard.id) : null;
-  const isSelectionConflict = (selection.cpu && selection.motherboard && selection.cpu.socket !== selection.motherboard.socket);
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white">
       <div className="max-w-[1600px] mx-auto px-4 py-6">
@@ -117,88 +111,10 @@ export default function Home() {
         </header>
 
         <div className="flex gap-4 flex-col lg:flex-row">
-          <aside className="lg:w-72 space-y-4 shrink-0">
-            <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl p-4 border border-slate-700/50">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-semibold text-slate-200 flex items-center gap-2">
-                  <MonitorSpeaker className="w-4 h-4 text-cyan-400" />
-                  当前选择
-                </h2>
-                {(selection.cpu || selection.motherboard) && (
-                  <button
-                    onClick={clearSelection}
-                    className="text-xs text-slate-400 hover:text-red-400 transition-colors"
-                  >
-                    清空选择
-                  </button>
-                )}
-              </div>
-              <div className="space-y-3">
-                <div className="p-3 rounded-lg bg-slate-900/50 border border-slate-700/50">
-                  <div className="text-xs text-slate-400 mb-1 flex items-center gap-1">
-                    <Cpu className="w-3 h-3" /> CPU 处理器
-                  </div>
-                  {selection.cpu ? (
-                    <div>
-                      <div className="font-medium text-sm">{selection.cpu.brand} {selection.cpu.name}</div>
-                      <div className="text-xs text-slate-400 mt-1">¥{selection.cpu.price} · {selection.cpu.socket}</div>
-                      {selectionCpuCompat && !selectionCpuCompat.compatible && (
-                        <div className="mt-2 text-xs text-red-400 flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3" />
-                          {selectionCpuCompat.conflictReason}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="text-sm text-slate-500 italic">点击图谱中的 CPU 进行选择</div>
-                  )}
-                </div>
+          <aside className="lg:w-80 space-y-4 shrink-0">
+            <ConfigurationSheet />
 
-                <div className="p-3 rounded-lg bg-slate-900/50 border border-slate-700/50">
-                  <div className="text-xs text-slate-400 mb-1 flex items-center gap-1">
-                    <CircuitBoard className="w-3 h-3" /> 主板
-                  </div>
-                  {selection.motherboard ? (
-                    <div>
-                      <div className="font-medium text-sm">{selection.motherboard.brand} {selection.motherboard.name}</div>
-                      <div className="text-xs text-slate-400 mt-1">¥{selection.motherboard.price} · {selection.motherboard.socket}</div>
-                      {selectionMbCompat && !selectionMbCompat.compatible && (
-                        <div className="mt-2 text-xs text-red-400 flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3" />
-                          {selectionMbCompat.conflictReason}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="text-sm text-slate-500 italic">点击图谱中的主板进行选择</div>
-                  )}
-                </div>
-
-                {isSelectionConflict && (
-                  <div className="p-3 rounded-lg bg-red-900/20 border border-red-500/30">
-                    <div className="text-xs text-red-400 flex items-center gap-2 font-medium">
-                      <AlertTriangle className="w-4 h-4" />
-                      插槽不匹配
-                    </div>
-                    <div className="text-xs text-red-300 mt-1">
-                      CPU 插槽 {selection.cpu?.socket} 与主板插槽 {selection.motherboard?.socket} 不兼容
-                    </div>
-                  </div>
-                )}
-
-                {selection.cpu && selection.motherboard && !isSelectionConflict && (
-                  <div className="p-3 rounded-lg bg-green-900/20 border border-green-500/30">
-                    <div className="text-xs text-green-400 flex items-center gap-2 font-medium">
-                      <CheckCircle2 className="w-4 h-4" />
-                      基础兼容
-                    </div>
-                    <div className="text-xs text-green-300 mt-1">
-                      插槽匹配，请检查内存、散热器等其他配件
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+            <PowerBudgetGauge build={selection} />
 
             <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl border border-slate-700/50 overflow-hidden">
               <button

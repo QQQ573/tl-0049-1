@@ -1,6 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
 import * as d3 from 'd3';
-import type { D3DragEvent } from 'd3';
 import { useGraphStore } from '@/store/useGraphStore';
 import { getCategoryConfig, D3PartNode, D3PartLink, Part } from '@/types';
 import { getNodeRadius } from '@/utils/nodeSize';
@@ -33,6 +32,7 @@ export default function ForceGraph({ width, height, onDoubleClickPart }: ForceGr
     selectPart,
     d3Nodes,
     setD3Nodes,
+    getBuildPartIds,
   } = useGraphStore();
 
   const createSimulation = useCallback((nodes: D3PartNode[], links: D3PartLink[]) => {
@@ -160,10 +160,42 @@ export default function ForceGraph({ width, height, onDoubleClickPart }: ForceGr
       .data(links)
       .enter()
       .append('line')
-      .attr('stroke', d => d.compatible ? '#22c55e' : '#ef4444')
-      .attr('stroke-opacity', 0.5)
-      .attr('stroke-width', d => d.compatible ? 1.5 : 2)
-      .attr('stroke-dasharray', d => d.compatible ? 'none' : '8,4');
+      .attr('stroke', d => {
+        const src = typeof d.source === 'object' ? d.source.id : d.source;
+        const tgt = typeof d.target === 'object' ? d.target.id : d.target;
+        const buildIds = getBuildPartIds();
+        if (buildIds.has(src) && buildIds.has(tgt)) {
+          return '#fbbf24';
+        }
+        return d.compatible ? '#22c55e' : '#ef4444';
+      })
+      .attr('stroke-opacity', d => {
+        const src = typeof d.source === 'object' ? d.source.id : d.source;
+        const tgt = typeof d.target === 'object' ? d.target.id : d.target;
+        const buildIds = getBuildPartIds();
+        if (buildIds.has(src) && buildIds.has(tgt)) {
+          return 1;
+        }
+        return 0.5;
+      })
+      .attr('stroke-width', d => {
+        const src = typeof d.source === 'object' ? d.source.id : d.source;
+        const tgt = typeof d.target === 'object' ? d.target.id : d.target;
+        const buildIds = getBuildPartIds();
+        if (buildIds.has(src) && buildIds.has(tgt)) {
+          return 3.5;
+        }
+        return d.compatible ? 1.5 : 2;
+      })
+      .attr('stroke-dasharray', d => {
+        const src = typeof d.source === 'object' ? d.source.id : d.source;
+        const tgt = typeof d.target === 'object' ? d.target.id : d.target;
+        const buildIds = getBuildPartIds();
+        if (buildIds.has(src) && buildIds.has(tgt)) {
+          return 'none';
+        }
+        return d.compatible ? 'none' : '8,4';
+      });
 
     const linkLabel = linkLabelsGroup.selectAll('text')
       .data(links.filter(l => !l.compatible && l.conflictReason))
@@ -292,7 +324,7 @@ export default function ForceGraph({ width, height, onDoubleClickPart }: ForceGr
       event.stopPropagation();
       if (d.isChipset) {
         toggleChipsetCollapse(d.id);
-      } else if (d.category === 'cpu' || d.category === 'motherboard') {
+      } else if (['cpu', 'motherboard', 'memory', 'cooler', 'psu'].includes(d.category)) {
         selectPart(d);
       }
     });
@@ -364,18 +396,52 @@ export default function ForceGraph({ width, height, onDoubleClickPart }: ForceGr
     return () => {
       simulation.stop();
     };
-  }, [getVisibleNodes, getVisibleLinks, createSimulation, collapsedChipsets, onDoubleClickPart, selectPart, toggleChipsetCollapse, setD3Nodes]);
+  }, [getVisibleNodes, getVisibleLinks, createSimulation, collapsedChipsets, onDoubleClickPart, selectPart, toggleChipsetCollapse, setD3Nodes, getBuildPartIds]);
 
   useEffect(() => {
     const svg = d3.select(svgRef.current);
     const nodes = svg.selectAll<SVGGElement, D3PartNode>('g.node');
+    const links = svg.selectAll<SVGLineElement, D3PartLink>('line');
+
+    const buildIds = getBuildPartIds();
+    const hasBuild = buildIds.size > 0;
+
+    links.each(function(d) {
+      const line = d3.select(this);
+      const src = typeof d.source === 'object' ? d.source.id : d.source;
+      const tgt = typeof d.target === 'object' ? d.target.id : d.target;
+      const bothInBuild = buildIds.has(src) && buildIds.has(tgt);
+
+      if (bothInBuild) {
+        line
+          .attr('stroke', '#fbbf24')
+          .attr('stroke-opacity', 1)
+          .attr('stroke-width', 3.5)
+          .attr('stroke-dasharray', 'none')
+          .style('filter', 'drop-shadow(0 0 6px rgba(251, 191, 36, 0.7))');
+      } else {
+        line
+          .attr('stroke', d.compatible ? '#22c55e' : '#ef4444')
+          .attr('stroke-opacity', 0.5)
+          .attr('stroke-width', d.compatible ? 1.5 : 2)
+          .attr('stroke-dasharray', d.compatible ? 'none' : '8,4')
+          .style('filter', null);
+      }
+    });
 
     nodes.each(function(d) {
       const group = d3.select(this);
       const compat = compatibilityResults.get(d.id);
       const isIncompatible = compat && !compat.compatible;
       const isHighlighted = highlightedNodeIds.has(d.id) || (searchQuery && isPartMatch(d as Part, searchQuery));
-      const isSelected = (selection.cpu?.id === d.id) || (selection.motherboard?.id === d.id);
+      const isSelected = (
+        selection.cpu?.id === d.id ||
+        selection.motherboard?.id === d.id ||
+        selection.memory?.id === d.id ||
+        selection.cooler?.id === d.id ||
+        selection.psu?.id === d.id
+      );
+      const inBuild = buildIds.has(d.id);
 
       const circle = group.select('circle');
       const polygon = group.select('polygon');
@@ -384,9 +450,12 @@ export default function ForceGraph({ width, height, onDoubleClickPart }: ForceGr
         circle.attr('stroke', '#9ca3af').attr('stroke-dasharray', '4,3');
         polygon.attr('stroke', '#9ca3af');
         group.attr('opacity', 0.45);
+        group.style('filter', null);
       } else if (isSelected) {
         circle.attr('stroke', '#fbbf24').attr('stroke-width', 4);
+        polygon.attr('stroke', '#fbbf24').attr('stroke-width', 4);
         group.attr('opacity', 1);
+        group.style('filter', 'drop-shadow(0 0 10px rgba(251, 191, 36, 0.7))');
       } else if (isHighlighted) {
         circle.attr('stroke', '#f472b6').attr('stroke-width', 3.5);
         polygon.attr('stroke', '#f472b6');
@@ -395,12 +464,20 @@ export default function ForceGraph({ width, height, onDoubleClickPart }: ForceGr
       } else {
         const config = getCategoryConfig(d.category);
         circle.attr('stroke', config.color).attr('stroke-width', 2.5).attr('stroke-dasharray', null);
-        polygon.attr('stroke', config.color).attr('stroke-dasharray', null);
-        group.attr('opacity', 1);
-        group.style('filter', null);
+        polygon.attr('stroke', config.color).attr('stroke-width', 2.5).attr('stroke-dasharray', null);
+        if (inBuild) {
+          group.attr('opacity', 1);
+          group.style('filter', 'drop-shadow(0 0 6px rgba(251, 191, 36, 0.4))');
+        } else if (hasBuild && !d.isChipset) {
+          group.attr('opacity', 0.35);
+          group.style('filter', null);
+        } else {
+          group.attr('opacity', 1);
+          group.style('filter', null);
+        }
       }
     });
-  }, [compatibilityResults, highlightedNodeIds, searchQuery, selection]);
+  }, [compatibilityResults, highlightedNodeIds, searchQuery, selection, getBuildPartIds]);
 
   return (
     <svg
